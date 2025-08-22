@@ -1,0 +1,211 @@
+from flask import Flask, request, jsonify, send_from_directory
+from flask_cors import CORS
+import pandas as pd
+import numpy as np
+import os
+import matplotlib.pyplot as plt
+import datetime
+from tensorflow.keras.models import load_model
+from sklearn.preprocessing import MinMaxScaler
+import joblib
+
+app = Flask(__name__)
+CORS(app)
+
+# Load model LSTM
+model = load_model("model/model_harga.h5", compile=False)
+
+# Load data historis
+original_df = pd.read_csv("model/HargaSayuran.csv", parse_dates=["Tanggal"])
+
+# Load scaler
+scaler = joblib.load("model/scaler_sayur.pkl")
+
+# Mapping komoditas
+komoditas_mapping = {
+    "Cabai Merah": 0,
+    "Tomat": 1,
+    "Wortel": 2,
+    "Kentang": 3,
+    "Kol": 4
+}
+
+# Mapping cuaca
+cuaca_mapping = {
+    "Berawan": 0,
+    "Hujan": 1,
+    "Panas": 2
+}
+
+# Kolom input model
+fitur_model = ['Cabai Merah', 'Tomat', 'Wortel', 'Kentang', 'Kol', 'Suhu Rata-rata', 'Kelembapan Rata-rata', 'Curah Hujan']
+ 
+
+def preprocess_input(tanggal, rr, ss, cuaca_label):
+    tanggal_dt = datetime.datetime.strptime(tanggal, "%Y-%m-%d")
+    start_date = tanggal_dt - datetime.timedelta(days=7)
+
+    data = original_df[(original_df['Tanggal'] >= start_date) & (original_df['Tanggal'] < tanggal_dt)].copy()
+
+    if len(data) < 7:
+        raise ValueError("Data historis kurang dari 7 hari. Silakan pilih tanggal setelah {}".format(
+            original_df["Tanggal"].min() + datetime.timedelta(days=7)
+        ))
+
+    data_seq = data[fitur_model].values
+    scaled_seq = scaler.transform(data_seq)
+
+    # Buat sequence 7 hari + 1 hari input dari user (dummy komoditas, rr, ss, cuaca encoded)
+    dummy_input = np.zeros(data_seq.shape[1])
+    dummy_input[-3] = rr  # RR
+    dummy_input[-2] = ss  # SS
+    dummy_input[-1] = cuaca_label  # Cuaca
+
+    dummy_scaled = scaler.transform([dummy_input])[0]
+    combined_seq = np.vstack([scaled_seq[1:], dummy_scaled])  
+    input_seq = np.expand_dims(combined_seq, axis=0)
+
+    return input_seq, data
+
+
+def generate_plot(komoditas, harga_sebelumnya, pred_price):
+    plt.figure(figsize=(5, 3))
+    plt.plot([0, 1], [harga_sebelumnya, pred_price], marker='o')
+    plt.xticks([0, 1], ['Sebelumnya', 'Prediksi'])
+    plt.ylabel('Harga (Rp)')
+    plt.title(f'Prediksi Harga {komoditas}')
+    plt.grid(True)
+    os.makedirs("static", exist_ok=True)
+    plt.savefig("static/plot.png")
+    plt.close()
+
+
+@app.route('/predict', methods=['POST'])
+def predict():
+    try:
+        data = request.get_json(force=True)
+        tanggal = data.get('tanggal')
+        komoditas = data.get('komoditas')
+        rr = float(data.get('rr', 0))
+        ss = float(data.get('ss', 0))
+        cuaca = data.get('cuaca', '')
+        print("Request content type:", request.content_type)
+        print("Raw data:", request.data)
+        print("Parsed JSON:", data)
+        if not tanggal or not komoditas or cuaca == '':
+            return jsonify({"error": "Tanggal, komoditas, RR, SS, dan Cuaca wajib diisi."}), 400
+
+        if komoditas not in komoditas_mapping:
+            return jsonify({"error": "Komoditas tidak valid."}), 400
+
+        if cuaca not in cuaca_mapping:
+            return jsonify({"error": "Cuaca tidak valid."}), 400
+
+        cuaca_label = cuaca_mapping[cuaca]
+
+        input_seq, last_data = preprocess_input(tanggal, rr, ss, cuaca_label)
+        prediction = model.predict(input_seq)[0]
+
+        index_komoditas = komoditas_mapping[komoditas]
+        pred_price = prediction[index_komoditas]
+        harga_sebelumnya = last_data[komoditas].values[-1]
+        trend = "Naik" if pred_price > harga_sebelumnya else "Turun"
+
+        generate_plot(komoditas, harga_sebelumnya, pred_price)
+
+        return jsonify({
+            "komoditas": komoditas,
+            "tanggal": tanggal,
+            "trend": trend,
+            "prediksi_harga": float(pred_price),
+            "plot_url": "/plot"
+        })
+
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+
+    except Exception as e:
+        print("Error backend:", str(e))
+        return jsonify({"error": "Terjadi kesalahan saat prediksi."}), 500
+
+
+@app.route('/forecast', methods=['POST'])
+def forecast():
+    try:
+        data = request.get_json(force=True)
+        tanggal_akhir = data.get('tanggal')
+        komoditas = data.get('komoditas')
+        rr = float(data.get('rr', 0))
+        ss = float(data.get('ss', 0))
+        cuaca = data.get('cuaca', '')
+
+        if not tanggal_akhir or not komoditas or cuaca == '':
+            return jsonify({"error": "Tanggal, komoditas, RR, SS, dan Cuaca wajib diisi."}), 400
+
+        if komoditas not in komoditas_mapping:
+            return jsonify({"error": "Komoditas tidak valid."}), 400
+
+        if cuaca not in cuaca_mapping:
+            return jsonify({"error": "Cuaca tidak valid."}), 400
+
+        cuaca_label = cuaca_mapping[cuaca]
+        tanggal_target = datetime.datetime.strptime(tanggal_akhir, "%Y-%m-%d")
+
+        # Tentukan tanggal data terakhir yang tersedia
+        last_known_date = original_df["Tanggal"].max()
+
+        # Ambil 7 hari terakhir dari data historis
+        input_data = original_df[original_df["Tanggal"] <= last_known_date].copy()
+        input_data = input_data.sort_values(by="Tanggal")
+
+        if len(input_data) < 7:
+            return jsonify({"error": "Data historis kurang dari 7 hari."}), 400
+
+        window = input_data[fitur_model].values[-7:]
+        hasil_forecast = []
+
+        current_date = last_known_date + datetime.timedelta(days=1)
+
+        while current_date <= tanggal_target:
+            # Buat dummy input untuk hari ke depan
+            dummy_input = np.zeros(window.shape[1])
+            dummy_input[-3] = rr
+            dummy_input[-2] = ss
+            dummy_input[-1] = cuaca_label
+
+            dummy_scaled = scaler.transform([dummy_input])[0]
+            combined_seq = np.vstack([window[1:], dummy_scaled])
+            input_seq = np.expand_dims(combined_seq, axis=0)
+
+            # Prediksi
+            pred = model.predict(input_seq)[0]
+            harga_pred = float(pred[komoditas_mapping[komoditas]])
+
+            hasil_forecast.append({
+                "tanggal": current_date.strftime("%Y-%m-%d"),
+                "harga_prediksi": harga_pred
+            })
+
+            # Update window dengan prediksi
+            next_input = dummy_input.copy()
+            next_input[komoditas_mapping[komoditas]] = harga_pred
+            next_scaled = scaler.transform([next_input])[0]
+            window = np.vstack([window[1:], next_scaled])
+            current_date += datetime.timedelta(days=1)
+
+        return jsonify({
+            "komoditas": komoditas,
+            "forecast": hasil_forecast
+        })
+
+    except Exception as e:
+        print("Forecast error:", str(e))
+        return jsonify({"error": "Terjadi kesalahan saat prediksi forecast."}), 500
+
+
+@app.route('/plot', methods=['GET'])
+def get_plot():
+    return send_from_directory('static', 'plot.png')
+
+if __name__ == '__main__':
+    app.run(debug=True)

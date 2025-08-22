@@ -6,10 +6,13 @@ import TampilanUtama from "./Component/Superadmin/TampilanUtama";
 import Landing from "./Component/LandingPage/Landing";
 import Login from "./Component/LandingPage/Login";
 import Prediksi from "./Component/LandingPage/Prediksi";
+import Fluktuasi from "./Component/LandingPage/Fluktuasi";
 import KelolaAkun from "./Component/Superadmin/KelolaAkun";
+import Profil from "./Component/Superadmin/Profil";
 import Laporan from "./Component/Superadmin/Laporan";
 import SidebarPetani from "./Component/Pengguna/Sidebarpetani";
 import TampilanPetani from "./Component/Pengguna/TampilanPetani";
+import InputDokumen from "./Component/Pengguna/TampilanPetani";
 
 
 
@@ -20,6 +23,7 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/Prediksi" element={<Prediksi />} />
+        <Route path="/Fluktuasi" element={<Fluktuasi />} />
 
         {/* Superadmin Routes */}
         <Route
@@ -66,17 +70,19 @@ function App() {
             </div>
           }
         />
+
         <Route
-          path="/Laporan"
+          path="/Profil"
           element={
             <div className="flex min-h-screen">
               <Sidebar />
               <div className="flex-1 p-4">
-                <Laporan />
+                <Profil />
               </div>
             </div>
           }
         />
+        
         {/* Tambahkan route lain superadmin... */}
 
         {/* Petani Routes */}
@@ -84,7 +90,6 @@ function App() {
           path="/tampilanpetani"
           element={
             <div className="flex min-h-screen">
-              <SidebarPetani />
               <main className="flex-1 p-4 overflow-auto">
                 <TampilanPetani />
               </main>
@@ -97,3 +102,4 @@ function App() {
 }
 
 export default App;
+

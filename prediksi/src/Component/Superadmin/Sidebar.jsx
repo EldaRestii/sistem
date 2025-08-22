@@ -1,64 +1,97 @@
-import React from "react";
-import { Home, FileText, Users, BarChart2, LogOut } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Home, FileText, Users, LogOut } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { auth, db } from "../../firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import { collection, query, where, getDocs } from "firebase/firestore";
 
 const Sidebar = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [userProfile, setUserProfile] = useState(null);
+
+  const isActive = (path) => location.pathname === path;
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        const q = query(collection(db, "users"), where("email", "==", user.email));
+        const querySnapshot = await getDocs(q);
+        if (!querySnapshot.empty) {
+          const userData = querySnapshot.docs[0].data();
+          setUserProfile({
+            name: userData.name,
+            email: user.email,
+            role: userData.role || "Pengguna",
+          });
+        }
+      } else {
+        navigate("/");
+      }
+    });
+
+    return () => unsubscribe();
+  }, [navigate]);
 
   const handleLogout = () => {
-    // Kalau ada proses logout, lakukan di sini
-    // Contoh: clear localStorage, Firebase signOut, dll
-    // localStorage.removeItem('token');
-
-    // Setelah itu navigasi ke landing page ("/")
     navigate("/");
   };
 
   return (
-    <aside className="w-64 bg-white shadow-md min-h-screen border-r">
-      <div className="p-6 border-b"></div>
+    <aside className="w-64 bg-white bg-opacity-90 backdrop-blur-md border-r min-h-screen flex flex-col justify-between shadow-xl">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-green-400 via-green-500 to-green-600 p-6 text-white rounded-br-3xl">
+        <h1 className="text-xl font-bold tracking-wide">Sayur App</h1>
+        <p className="text-sm mt-1 opacity-90">Dashboard</p>
+      </div>
 
-      <div className="p-4 space-y-6 text-gray-700 text-sm">
-        <div className="px-2 text-gray-500 text-xs uppercase tracking-wider">Welcome</div>
-        <div className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-green-50 transition">
-          <img
-            src="/akun.png"
-            alt="User"
-            className="w-10 h-10 rounded-full border"
-          />
-          <div>
-            <div className="font-semibold text-green-800">Elda R</div>
-            <div className="text-xs text-gray-500">Petugas</div>
+      {/* Profile & Menu */}
+      <div className="px-6 py-4 flex-1 space-y-6 text-gray-700">
+        {/* Profile */}
+        {userProfile && (
+          <div className="flex items-center gap-4 bg-green-50 p-3 rounded-xl shadow-sm">
+            <img src="/akun.png" alt="User" className="w-10 h-10 rounded-full border" />
+            <div>
+              <div className="font-semibold text-green-700">{userProfile.name}</div>
+            </div>
           </div>
-        </div>
+        )}
 
-        <nav className="flex flex-col space-y-2">
-          <Link to="/dashboard" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 transition text-green-800 font-medium">
-            <Home className="w-5 h-5" /> Tampilan Utama
-          </Link>
-          <Link to="/DokumenHarga" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 transition">
-            <FileText className="w-5 h-5" /> Dokumen Harga
-          </Link>
-          <Link to="/KelolaAkun" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 transition">
-            <Users className="w-5 h-5" /> Kelola Akun
-          </Link>
-          <Link to="/laporan" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 transition">
-            <BarChart2 className="w-5 h-5" /> Laporan
-          </Link>
+        {/* Menu */}
+        <nav className="flex flex-col gap-2">
+          <SidebarLink to="/dashboard" icon={<Home />} label="Tampilan Utama" active={isActive("/dashboard")} />
+          <SidebarLink to="/DokumenHarga" icon={<FileText />} label="Dokumen Harga" active={isActive("/DokumenHarga")} />
+          <SidebarLink to="/KelolaAkun" icon={<Users />} label="Kelola Akun" active={isActive("/KelolaAkun")} />
+          <SidebarLink to="/profil" icon={<Users />} label="Profil" active={isActive("/profil")} />
         </nav>
+      </div>
 
-        <div className="mt-10">
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 text-red-600 hover:text-red-800 text-sm"
-          >
-            <LogOut className="w-4 h-4" />
-            Logout
-          </button>
-        </div>
+      {/* Logout */}
+      <div className="p-6 border-t">
+        <button
+          onClick={handleLogout}
+          className="flex items-center gap-3 text-red-600 hover:text-red-700 transition hover:scale-105"
+        >
+          <LogOut className="w-5 h-5" />
+          <span className="font-medium">Logout</span>
+        </button>
       </div>
     </aside>
   );
 };
+
+const SidebarLink = ({ to, icon, label, active }) => (
+  <Link
+    to={to}
+    className={`flex items-center gap-3 px-4 py-2 rounded-xl font-medium transition-all duration-200
+      ${active
+        ? "bg-green-100 text-green-800 shadow-md"
+        : "text-gray-600 hover:bg-green-50 hover:text-green-700 hover:shadow-sm"
+      }`}
+  >
+    <div className="w-5 h-5">{icon}</div>
+    {label}
+  </Link>
+);
 
 export default Sidebar;

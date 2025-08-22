@@ -1,143 +1,203 @@
-import React, { useState } from "react";
-import { storage, db } from "../../firebase";
-import {
-  ref as storageRef,
-  uploadBytesResumable,
-  getDownloadURL,
-} from "firebase/storage";
+// src/Component/Pengguna/InputDokumen.jsx
+
+import { useState } from "react";
+import { db } from "../../firebase"; 
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 
-const InputDokumen = () => {
-  const [file, setFile] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [progress, setProgress] = useState(0);
+export default function InputDokumen() {
+  const [formData, setFormData] = useState({
+    komoditas: "",
+    harga: "",
+    tanggal: "",
+    rr: "", // Curah hujan
+    ss: "", // Penyinaran matahari
+    cuaca: "", // Kondisi cuaca
+  });
 
-  const handleFileChange = (e) => {
-    setFile(e.target.files[0]);
-    setProgress(0);
-    setMessage("");
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState(null);
+  const [lastSubmitted, setLastSubmitted] = useState(null);
+
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!file) {
-      setMessage("Pilih file terlebih dahulu");
-      return;
-    }
-
-    const allowedTypes = [
-      "application/pdf",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document", // .docx
-      "application/msword", // .doc
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", // .xlsx
-      "text/csv", // .csv
-      "image/jpeg",
-      "image/png",
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-      setMessage("Format file tidak didukung");
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setMessage("Ukuran file maksimal 5MB");
-      return;
-    }
-
     setLoading(true);
-    setMessage("");
+    setError(null);
+    setSuccess(false);
 
-    const fileRef = storageRef(storage, `dokumenHarga/${Date.now()}_${file.name}`);
-    const uploadTask = uploadBytesResumable(fileRef, file);
+    try {
+      await addDoc(collection(db, "harga_sayur"), {
+        komoditas: formData.komoditas,
+        harga: Number(formData.harga),
+        tanggal: formData.tanggal,
+        rr: Number(formData.rr),
+        ss: Number(formData.ss),
+        cuaca: formData.cuaca,
+        createdAt: serverTimestamp(),
+      });
 
-    uploadTask.on(
-      "state_changed",
-      (snapshot) => {
-        const prog = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        setProgress(prog.toFixed(0));
-      },
-      (error) => {
-        console.error("Upload error:", error);
-        setMessage("Upload gagal: " + error.message);
-        setLoading(false);
-      },
-      async () => {
-        const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+      setSuccess(true);
+      setLastSubmitted(formData);
+      setFormData({
+        komoditas: "",
+        harga: "",
+        tanggal: "",
+        rr: "",
+        ss: "",
+        cuaca: "",
+      });
+    } catch (err) {
+      console.error(err);
+      setError("Gagal menyimpan data. Coba lagi.");
+    }
 
-        try {
-          await addDoc(collection(db, "dokumenHarga"), {
-            fileName: file.name,
-            fileUrl: downloadURL,
-            uploadedAt: serverTimestamp(),
-          });
-
-          setMessage("✅ File berhasil diupload!");
-          setFile(null);
-          setProgress(0);
-          document.querySelector('input[type="file"]').value = "";
-        } catch (err) {
-          setMessage("Gagal simpan metadata: " + err.message);
-        }
-
-        setLoading(false);
-      }
-    );
+    setLoading(false);
   };
 
   return (
-    <div
-      className="min-h-screen bg-cover bg-center flex items-center justify-center"
-      style={{ backgroundImage: `url('/sayuran.png')` }}
-    >
-      <div className="bg-white bg-opacity-90 rounded-2xl shadow-lg p-10 w-full max-w-md">
-        <h1 className="text-2xl font-bold mb-6 text-center text-green-700">
-          Upload Dokumen atau Gambar Harga Sayuran
-        </h1>
-        <form onSubmit={handleSubmit}>
+    <div className="max-w-md mx-auto mt-10 p-6 bg-white shadow-lg rounded-2xl">
+      <h2 className="text-2xl font-semibold text-center mb-4">Input Harga Sayuran</h2>
+
+      <p className="text-sm text-gray-600 mb-4">
+        Informasi cuaca seperti <strong>curah hujan (RR)</strong>, <strong>penyinaran matahari (SS)</strong>, dan
+        <strong> kondisi cuaca</strong> dapat dilihat di situs resmi{" "}
+        <a
+          href="https://dataonline.bmkg.go.id/dataonline-home"
+          className="text-blue-500 underline"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          BMKG
+        </a>.
+      </p>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Komoditas */}
+        <div>
+          <label className="block text-gray-700 font-medium mb-1">Komoditas</label>
+          <select
+            name="komoditas"
+            value={formData.komoditas}
+            onChange={handleChange}
+            required
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-400"
+          >
+            <option value="">-- Pilih Komoditas --</option>
+            <option value="Cabai Merah">Cabai Merah</option>
+            <option value="Tomat">Tomat</option>
+            <option value="Wortel">Wortel</option>
+            <option value="Kentang">Kentang</option>
+            <option value="Kol">Kol</option>
+          </select>
+        </div>
+
+        {/* Harga */}
+        <div>
+          <label className="block text-gray-700 font-medium mb-1">Harga (Rp)</label>
           <input
-            type="file"
-            onChange={handleFileChange}
-            accept=".pdf,.doc,.docx,.xlsx,.csv,.jpg,.jpeg,.png"
-            className="block w-full mb-4 text-sm text-gray-900 border border-gray-300 rounded cursor-pointer bg-gray-50 focus:outline-none"
+            type="number"
+            name="harga"
+            value={formData.harga}
+            onChange={handleChange}
+            required
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-400"
+            placeholder="Contoh: 12000"
+            min={0}
           />
+        </div>
 
-          {progress > 0 && (
-            <div className="w-full bg-gray-200 rounded mt-2 h-3">
-              <div
-                className="bg-green-600 h-3 rounded"
-                style={{ width: `${progress}%` }}
-              ></div>
-            </div>
-          )}
+        {/* Tanggal */}
+        <div>
+          <label className="block text-gray-700 font-medium mb-1">Tanggal</label>
+          <input
+            type="date"
+            name="tanggal"
+            value={formData.tanggal}
+            onChange={handleChange}
+            required
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-400"
+          />
+        </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className={`w-full py-2 rounded text-white font-semibold ${
-              loading
-                ? "bg-gray-400 cursor-not-allowed"
-                : "bg-green-600 hover:bg-green-700"
-            }`}
+        {/* Curah Hujan */}
+        <div>
+          <label className="block text-gray-700 font-medium mb-1">Curah Hujan (RR) mm</label>
+          <input
+            type="number"
+            name="rr"
+            value={formData.rr}
+            onChange={handleChange}
+            required
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-400"
+            placeholder="Contoh: 12.5"
+            min={0}
+            step="0.1"
+          />
+        </div>
+
+        {/* Penyinaran Matahari */}
+        <div>
+          <label className="block text-gray-700 font-medium mb-1">Penyinaran Matahari (SS) jam</label>
+          <input
+            type="number"
+            name="ss"
+            value={formData.ss}
+            onChange={handleChange}
+            required
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-400"
+            placeholder="Contoh: 7.2"
+            min={0}
+            step="0.1"
+          />
+        </div>
+
+        {/* Kondisi Cuaca */}
+        <div>
+          <label className="block text-gray-700 font-medium mb-1">Kondisi Cuaca</label>
+          <select
+            name="cuaca"
+            value={formData.cuaca}
+            onChange={handleChange}
+            required
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-400"
           >
-            {loading ? "Mengunggah..." : "Unggah"}
-          </button>
-        </form>
+            <option value="">-- Pilih Cuaca --</option>
+            <option value="Berawan">Berawan</option>
+            <option value="Hujan">Hujan</option>
+            <option value="Panas">Panas</option>
+          </select>
+        </div>
 
-        {message && (
-          <p
-            className={`mt-4 text-center ${
-              message.includes("berhasil") ? "text-green-600" : "text-red-600"
-            }`}
-          >
-            {message}
-          </p>
-        )}
-      </div>
+        {/* Tombol Simpan */}
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full bg-green-500 text-white py-2 rounded-lg hover:bg-green-600 transition duration-200 disabled:bg-green-300"
+        >
+          {loading ? "Menyimpan..." : "Simpan Data"}
+        </button>
+
+        {/* Feedback */}
+        {success && <p className="text-green-600 mt-2">✅ Data berhasil disimpan!</p>}
+        {error && <p className="text-red-600 mt-2">{error}</p>}
+      </form>
+
+      {/* Data terakhir dikirim */}
+      {lastSubmitted && (
+        <div className="mt-6 p-4 bg-green-50 border border-green-300 rounded-lg">
+          <h3 className="text-lg font-semibold mb-2">📌 Data Terakhir Dikirim:</h3>
+          <p><strong>Komoditas:</strong> {lastSubmitted.komoditas}</p>
+          <p><strong>Harga:</strong> Rp {Number(lastSubmitted.harga).toLocaleString("id-ID")}</p>
+          <p><strong>Tanggal:</strong> {lastSubmitted.tanggal}</p>
+          <p><strong>Curah Hujan (RR):</strong> {lastSubmitted.rr} mm</p>
+          <p><strong>Penyinaran Matahari (SS):</strong> {lastSubmitted.ss} jam</p>
+          <p><strong>Kondisi Cuaca:</strong> {lastSubmitted.cuaca}</p>
+        </div>
+      )}
     </div>
   );
-};
-
-export default InputDokumen;
+}

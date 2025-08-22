@@ -1,9 +1,10 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { FaSignInAlt } from "react-icons/fa";
 import { motion } from "framer-motion";
 
 const Landing = () => {
+  const navigate = useNavigate(); // ✅ Tambah ini
   const handleScroll = (id) => {
     const el = document.getElementById(id);
     if (el) {
@@ -61,6 +62,7 @@ const Landing = () => {
           >
             Prediksi Harga Sayuran Harian
           </motion.h2>
+    
           <motion.p
             className="text-lg md:text-xl text-gray-700 mb-8 leading-relaxed"
             initial={{ opacity: 0 }}
@@ -74,6 +76,14 @@ const Landing = () => {
             buat petani atau pedagang aja lohh tetapi juga buat kamu yang pengen
             belanja pintar tanpa takut kebanyakan bayar. Mulai dari harga cabai,
             tomat, sampai wortel, semua ada prediksinya di sini!
+          </motion.p>
+          <motion.p
+            className="text-lg md:text-xl text-gray-700 mb-8 leading-relaxed"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.3 }}
+          >
+            {/* ...deskripsi... */}
           </motion.p>
         </div>
       </section>
@@ -103,18 +113,26 @@ const Landing = () => {
             </h3>
             <p className="text-gray-700 text-lg leading-relaxed">
               Website ini dibuat khusus untuk membantu kamu memantau dan memprediksi
-              harga sayuran dengan mudah dan cepat. Kami mengumpulkan data harga dari
+              harga sayuran harga sayuran dengan mudah dan cepat. Kami mengumpulkan data harga dari
               berbagai pasar tradisional dan sumber terpercaya, lalu mengolahnya dengan
               teknologi analisis terbaru supaya kamu bisa tahu kapan waktu terbaik untuk
               jual atau beli sayuran.
             </p>
+
+            {/* Tombol Fluktuasi Harga */}
+            <button
+              onClick={() => navigate("/Fluktuasi")}
+              className="mt-6 px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition duration-300"
+            >
+              Lihat Fluktuasi Harga
+            </button>
           </motion.div>
         </div>
       </section>
 
       {/* Footer */}
       <footer className="text-center py-6 bg-white border-t text-gray-500 text-sm">
-        &copy; 2025 HargaSayuran. All rights reserved.
+        &copy; 2025 HargaSayuran. 
       </footer>
     </div>
   );
